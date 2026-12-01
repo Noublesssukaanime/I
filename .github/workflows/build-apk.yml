@@ -1,0 +1,1598 @@
+name: Build Naruto Multi-Engine APK (Express 1-File)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Materialize Multi-Engine project files (if missing)
+        run: |
+          write_if_missing() {
+            local target="$1"
+            if [ -f "$target" ]; then
+              cat > /dev/null
+              return
+            fi
+            mkdir -p "$(dirname "$target")"
+            cat > "$target"
+            echo "Created $target"
+          }
+          write_if_missing "settings.gradle" << 'NARUTO_FILE_EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.name = "NarutoMultiEngine"
+          include ':app'
+          NARUTO_FILE_EOF
+          write_if_missing "build.gradle" << 'NARUTO_FILE_EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "gradle.properties" << 'NARUTO_FILE_EOF'
+          org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          NARUTO_FILE_EOF
+          write_if_missing "app/build.gradle" << 'NARUTO_FILE_EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.naruto.multilauncher'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId "com.naruto.multilauncher"
+                  minSdk 28
+                  targetSdk 28
+                  versionCode 1
+                  versionName "2.0.0-poc"
+
+                  ndk {
+                      abiFilters 'arm64-v8a'
+                  }
+              }
+
+              buildTypes {
+                  debug {
+                      minifyEnabled false
+                  }
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.debug
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              packaging {
+                  jniLibs {
+                      useLegacyPackaging = true
+                  }
+              }
+
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'androidx.core:core:1.12.0'
+              implementation 'com.google.android.material:material:1.11.0'
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/AndroidManifest.xml" << 'NARUTO_FILE_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:tools="http://schemas.android.com/tools">
+
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+              <uses-permission
+                  android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+                  tools:ignore="ScopedStorage" />
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+
+              <application
+                  android:name="com.naruto.multilauncher.MultiEngineApp"
+                  android:allowBackup="true"
+                  android:allowNativeHeapPointerTagging="false"
+                  android:appComponentFactory="com.naruto.multilauncher.engine.EngineComponentFactory"
+                  android:extractNativeLibs="true"
+                  android:hardwareAccelerated="true"
+                  android:label="@string/app_name"
+                  android:requestLegacyExternalStorage="true"
+                  android:theme="@style/Theme.NarutoMultiEngine"
+                  tools:replace="android:appComponentFactory">
+
+                  <activity
+                      android:name="com.naruto.multilauncher.MainActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <!-- Isolated :game process host and pre-declared port entry activities -->
+                  <activity
+                      android:name="com.naruto.multilauncher.engine.EngineProxyActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode|density"
+                      android:exported="false"
+                      android:process=":game"
+                      android:screenOrientation="sensorLandscape" />
+
+                  <activity
+                      android:name="com.naruto.port.LauncherActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode|density"
+                      android:exported="false"
+                      android:process=":game"
+                      android:screenOrientation="sensorLandscape" />
+
+                  <activity
+                      android:name="com.naruto.port.NarutoActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode|density"
+                      android:exported="false"
+                      android:launchMode="singleInstance"
+                      android:process=":game"
+                      android:screenOrientation="sensorLandscape" />
+
+                  <activity
+                      android:name="com.naruto.port.ControlsIntroActivity"
+                      android:exported="false"
+                      android:process=":game" />
+
+                  <activity
+                      android:name="com.naruto.port.ControllerMapActivity"
+                      android:exported="false"
+                      android:process=":game"
+                      android:screenOrientation="sensorLandscape" />
+
+                  <activity
+                      android:name="com.naruto.port.DataDownloadActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode|density"
+                      android:exported="false"
+                      android:process=":game" />
+
+                  <activity
+                      android:name="com.naruto.port.DataMediaFireActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode|density"
+                      android:exported="false"
+                      android:process=":game" />
+
+                  <activity
+                      android:name="com.naruto.port.NetworkSettingsActivity"
+                      android:exported="false"
+                      android:process=":game" />
+
+              </application>
+          </manifest>
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/res/values/strings.xml" << 'NARUTO_FILE_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Naruto Multi-Engine</string>
+          </resources>
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/res/values/themes.xml" << 'NARUTO_FILE_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.NarutoMultiEngine" parent="Theme.MaterialComponents.NoActionBar">
+                  <item name="colorPrimary">#F97316</item>
+                  <item name="colorPrimaryVariant">#EA580C</item>
+                  <item name="colorOnPrimary">#090A0E</item>
+                  <item name="android:windowBackground">#0B0C10</item>
+                  <item name="android:statusBarColor">#0B0C10</item>
+                  <item name="android:navigationBarColor">#0B0C10</item>
+              </style>
+          </resources>
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/java/com/naruto/multilauncher/MultiEngineApp.java" << 'NARUTO_FILE_EOF'
+          package com.naruto.multilauncher;
+
+          import android.app.Application;
+          import android.content.Context;
+
+          import com.naruto.multilauncher.engine.EngineRuntimeBridge;
+
+          public class MultiEngineApp extends Application {
+
+              @Override
+              protected void attachBaseContext(Context base) {
+                  super.attachBaseContext(base);
+                  String procName = Application.getProcessName();
+                  if (procName != null && procName.endsWith(":game")) {
+                      EngineRuntimeBridge.prepareGameProcess(base);
+                  }
+              }
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/java/com/naruto/multilauncher/engine/EngineSlot.java" << 'NARUTO_FILE_EOF'
+          package com.naruto.multilauncher.engine;
+
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.nio.charset.StandardCharsets;
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public class EngineSlot {
+              public final String slotId;
+              public final String displayName;
+              public final String kanji;
+              public final String subtitle;
+              public final int accentColor;
+
+              public String sourcePackage = "";
+              public String versionName = "";
+              public String entryActivity = "";
+              public final List<String> discoveredActivities = new ArrayList<>();
+              public final List<String> nativeLibs = new ArrayList<>();
+              public final List<String> bundledDrivers = new ArrayList<>();
+              public boolean hasSave100 = false;
+              public boolean hasBlankVideoStub = false;
+              public boolean hasGameManifest = false;
+              public long totalBytes = 0L;
+              public long importedAtMs = 0L;
+              public String compatibilityNotes = "";
+
+              public EngineSlot(String slotId, String displayName, String kanji, String subtitle, int accentColor) {
+                  this.slotId = slotId;
+                  this.displayName = displayName;
+                  this.kanji = kanji;
+                  this.subtitle = subtitle;
+                  this.accentColor = accentColor;
+              }
+
+              public static List<EngineSlot> createDefaultCatalog() {
+                  List<EngineSlot> list = new ArrayList<>();
+                  list.add(new EngineSlot("storm2", "Naruto Storm 2", "暁", "engines/storm2 · Folder Engine Terisolasi", 0xFF38BDF8));
+                  list.add(new EngineSlot("storm3", "Naruto Storm 3", "尾", "engines/storm3 · Folder Engine Terisolasi", 0xFFA855F7));
+                  list.add(new EngineSlot("storm4", "Naruto Storm 4", "影", "engines/storm4 · Shadow Ports / Native ARM64", 0xFFF97316));
+                  list.add(new EngineSlot("connections", "Storm Connections", "繋", "engines/connections · Slot Tambahan", 0xFF22C55E));
+                  return list;
+              }
+
+              public boolean isInstalled(File engineRootDir) {
+                  File dir = new File(engineRootDir, slotId);
+                  File pluginApk = new File(dir, "plugin.apk");
+                  File meta = new File(dir, "engine.json");
+                  return dir.isDirectory() && pluginApk.isFile() && meta.isFile();
+              }
+
+              public void loadFromDisk(File engineRootDir) {
+                  sourcePackage = "";
+                  versionName = "";
+                  entryActivity = "";
+                  discoveredActivities.clear();
+                  nativeLibs.clear();
+                  bundledDrivers.clear();
+                  hasSave100 = false;
+                  hasBlankVideoStub = false;
+                  hasGameManifest = false;
+                  totalBytes = 0L;
+                  importedAtMs = 0L;
+                  compatibilityNotes = "";
+
+                  File meta = new File(new File(engineRootDir, slotId), "engine.json");
+                  if (!meta.isFile()) return;
+                  try (FileInputStream fis = new FileInputStream(meta)) {
+                      byte[] buf = new byte[(int) meta.length()];
+                      int read = 0;
+                      while (read < buf.length) {
+                          int r = fis.read(buf, read, buf.length - read);
+                          if (r < 0) break;
+                          read += r;
+                      }
+                      JSONObject obj = new JSONObject(new String(buf, 0, read, StandardCharsets.UTF_8));
+                      sourcePackage = obj.optString("sourcePackage", "");
+                      versionName = obj.optString("versionName", "");
+                      entryActivity = obj.optString("entryActivity", "");
+                      hasSave100 = obj.optBoolean("hasSave100", false);
+                      hasBlankVideoStub = obj.optBoolean("hasBlankVideoStub", false);
+                      hasGameManifest = obj.optBoolean("hasGameManifest", false);
+                      totalBytes = obj.optLong("totalBytes", 0L);
+                      importedAtMs = obj.optLong("importedAtMs", 0L);
+                      compatibilityNotes = obj.optString("compatibilityNotes", "");
+
+                      readStringArray(obj.optJSONArray("discoveredActivities"), discoveredActivities);
+                      readStringArray(obj.optJSONArray("nativeLibs"), nativeLibs);
+                      readStringArray(obj.optJSONArray("bundledDrivers"), bundledDrivers);
+                  } catch (Throwable ignored) {
+                  }
+              }
+
+              public void saveToDisk(File engineRootDir) throws Exception {
+                  File dir = new File(engineRootDir, slotId);
+                  if (!dir.exists()) dir.mkdirs();
+                  JSONObject obj = new JSONObject();
+                  obj.put("slotId", slotId);
+                  obj.put("displayName", displayName);
+                  obj.put("sourcePackage", sourcePackage);
+                  obj.put("versionName", versionName);
+                  obj.put("entryActivity", entryActivity);
+                  obj.put("hasSave100", hasSave100);
+                  obj.put("hasBlankVideoStub", hasBlankVideoStub);
+                  obj.put("hasGameManifest", hasGameManifest);
+                  obj.put("totalBytes", totalBytes);
+                  obj.put("importedAtMs", importedAtMs);
+                  obj.put("compatibilityNotes", compatibilityNotes);
+                  obj.put("discoveredActivities", new JSONArray(discoveredActivities));
+                  obj.put("nativeLibs", new JSONArray(nativeLibs));
+                  obj.put("bundledDrivers", new JSONArray(bundledDrivers));
+
+                  File meta = new File(dir, "engine.json");
+                  try (FileOutputStream fos = new FileOutputStream(meta)) {
+                      fos.write(obj.toString(2).getBytes(StandardCharsets.UTF_8));
+                  }
+              }
+
+              private static void readStringArray(JSONArray arr, List<String> out) {
+                  if (arr == null) return;
+                  for (int i = 0; i < arr.length(); i++) {
+                      String s = arr.optString(i, "");
+                      if (!s.isEmpty()) out.add(s);
+                  }
+              }
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/java/com/naruto/multilauncher/engine/EnginePackManager.java" << 'NARUTO_FILE_EOF'
+          package com.naruto.multilauncher.engine;
+
+          import android.content.Context;
+          import android.content.pm.ActivityInfo;
+          import android.content.pm.PackageInfo;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+
+          import java.io.BufferedInputStream;
+          import java.io.ByteArrayOutputStream;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.nio.charset.StandardCharsets;
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.zip.ZipEntry;
+          import java.util.zip.ZipInputStream;
+
+          public final class EnginePackManager {
+
+              public interface ProgressCallback {
+                  void onProgress(String message);
+              }
+
+              private EnginePackManager() {}
+
+              public static File getEnginesRoot(Context context) {
+                  File root = new File(context.getFilesDir(), "engines");
+                  if (!root.exists()) root.mkdirs();
+                  return root;
+              }
+
+              public static File getSlotDir(Context context, String slotId) {
+                  File dir = new File(getEnginesRoot(context), slotId);
+                  if (!dir.exists()) dir.mkdirs();
+                  return dir;
+              }
+
+              public static void importApkIntoSlot(
+                      Context context,
+                      EngineSlot slot,
+                      Uri apkUri,
+                      ProgressCallback callback
+              ) throws Exception {
+                  File slotDir = getSlotDir(context, slot.slotId);
+                  deleteRecursive(slotDir);
+                  slotDir.mkdirs();
+
+                  File libDir = new File(slotDir, "lib/arm64-v8a");
+                  File assetsDir = new File(slotDir, "assets");
+                  File dexOptDir = new File(slotDir, "oat");
+                  libDir.mkdirs();
+                  assetsDir.mkdirs();
+                  dexOptDir.mkdirs();
+
+                  File pluginApk = new File(slotDir, "plugin.apk");
+                  if (callback != null) callback.onProgress("Menyalin plugin.apk ke " + slot.slotId + "/ ...");
+
+                  long totalCopied = 0L;
+                  try (InputStream in = context.getContentResolver().openInputStream(apkUri)) {
+                      if (in == null) throw new IllegalStateException("Gagal membaca file APK dari storage.");
+                      try (FileOutputStream fos = new FileOutputStream(pluginApk)) {
+                          byte[] buf = new byte[131072];
+                          int n;
+                          while ((n = in.read(buf)) != -1) {
+                              fos.write(buf, 0, n);
+                              totalCopied += n;
+                          }
+                      }
+                  }
+                  // Android 14+ requires dynamically loaded .apk/.dex to be read-only
+                  pluginApk.setWritable(false, false);
+                  pluginApk.setReadable(true, false);
+
+                  slot.nativeLibs.clear();
+                  slot.bundledDrivers.clear();
+                  slot.discoveredActivities.clear();
+                  slot.hasSave100 = false;
+                  slot.hasBlankVideoStub = false;
+                  slot.hasGameManifest = false;
+
+                  if (callback != null) callback.onProgress("Membongkar lib/arm64-v8a/*.so & assets/ ...");
+                  try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(pluginApk)))) {
+                      ZipEntry entry;
+                      byte[] buf = new byte[131072];
+                      while ((entry = zis.getNextEntry()) != null) {
+                          String name = entry.getName();
+                          if (entry.isDirectory() || name == null || name.contains("..")) {
+                              zis.closeEntry();
+                              continue;
+                          }
+
+                          if (name.startsWith("lib/arm64-v8a/") && name.endsWith(".so")) {
+                              String soName = name.substring("lib/arm64-v8a/".length());
+                              if (!soName.contains("/")) {
+                                  File outSo = new File(libDir, soName);
+                                  copyStream(zis, outSo, buf);
+                                  outSo.setReadable(true, false);
+                                  outSo.setExecutable(true, false);
+                                  outSo.setWritable(false, false);
+                                  slot.nativeLibs.add(soName);
+                                  totalCopied += outSo.length();
+                              }
+                          } else if (name.startsWith("assets/")) {
+                              String rel = name.substring("assets/".length());
+                              if (!rel.isEmpty()) {
+                                  File outAsset = new File(assetsDir, rel);
+                                  File parent = outAsset.getParentFile();
+                                  if (parent != null && !parent.exists()) parent.mkdirs();
+                                  copyStream(zis, outAsset, buf);
+                                  totalCopied += outAsset.length();
+
+                                  String lower = rel.toLowerCase(Locale.ROOT);
+                                  if (lower.startsWith("drivers/") && lower.endsWith(".zip")) {
+                                      slot.bundledDrivers.add(rel.substring("drivers/".length()));
+                                  }
+                                  if (lower.contains("save100/")) slot.hasSave100 = true;
+                                  if (lower.endsWith("video_vazio.usm")) slot.hasBlankVideoStub = true;
+                                  if (lower.endsWith("arquivos_jogo.txt")) slot.hasGameManifest = true;
+                              }
+                          }
+                          zis.closeEntry();
+                      }
+                  }
+                  Collections.sort(slot.nativeLibs);
+                  Collections.sort(slot.bundledDrivers);
+
+                  if (callback != null) callback.onProgress("Membaca AndroidManifest.xml plugin.apk ...");
+                  PackageManager pm = context.getPackageManager();
+                  PackageInfo pkgInfo = pm.getPackageArchiveInfo(
+                          pluginApk.getAbsolutePath(),
+                          PackageManager.GET_ACTIVITIES | PackageManager.GET_META_DATA
+                  );
+                  if (pkgInfo != null) {
+                      slot.sourcePackage = pkgInfo.packageName != null ? pkgInfo.packageName : "";
+                      slot.versionName = pkgInfo.versionName != null ? pkgInfo.versionName : "";
+                      if (pkgInfo.activities != null) {
+                          for (ActivityInfo ai : pkgInfo.activities) {
+                              if (ai != null && ai.name != null) {
+                                  slot.discoveredActivities.add(ai.name);
+                              }
+                          }
+                      }
+                  }
+
+                  slot.entryActivity = pickPreferredEntryActivity(slot.discoveredActivities);
+                  slot.totalBytes = totalCopied;
+                  slot.importedAtMs = System.currentTimeMillis();
+
+                  if (callback != null) callback.onProgress("Memindai kompatibilitas biner .so & classes.dex ...");
+                  slot.compatibilityNotes = scanEngineCompatibility(slotDir, slot);
+                  slot.saveToDisk(getEnginesRoot(context));
+              }
+
+              public static String scanEngineCompatibility(File slotDir, EngineSlot slot) {
+                  StringBuilder sb = new StringBuilder();
+                  sb.append("Package Asli: ").append(slot.sourcePackage.isEmpty() ? "(tidak terbaca)" : slot.sourcePackage).append('\n');
+                  sb.append("Versi Port: ").append(slot.versionName.isEmpty() ? "-" : slot.versionName).append('\n');
+                  sb.append("Jumlah Native .so (arm64-v8a): ").append(slot.nativeLibs.size()).append('\n');
+                  sb.append("Entry Activity: ").append(slot.entryActivity.isEmpty() ? "(belum dipilih)" : slot.entryActivity).append("\n\n");
+
+                  List<String> probeTokens = new ArrayList<>();
+                  if (!slot.sourcePackage.isEmpty()) probeTokens.add(slot.sourcePackage);
+                  probeTokens.add("/data/data/");
+                  probeTokens.add("/data/user/0/");
+                  probeTokens.add("libmain_hook.so");
+                  probeTokens.add("libfile_redirect_hook.so");
+                  probeTokens.add("com.naruto.port.");
+
+                  File libDir = new File(slotDir, "lib/arm64-v8a");
+                  boolean foundHardcodedPkg = false;
+                  boolean foundDataPath = false;
+
+                  String[] hookLibs = new String[]{
+                          "libmain_hook.so",
+                          "libfile_redirect_hook.so",
+                          "libhook_impl.so",
+                          "libstub.so"
+                  };
+                  for (String libName : hookLibs) {
+                      File f = new File(libDir, libName);
+                      if (!f.isFile()) continue;
+                      List<String> hits = findAsciiTokensInFile(f, probeTokens);
+                      if (!hits.isEmpty()) {
+                          sb.append("[").append(libName).append("] ketemu string: ").append(hits).append('\n');
+                          for (String h : hits) {
+                              if (!slot.sourcePackage.isEmpty() && h.equals(slot.sourcePackage)) foundHardcodedPkg = true;
+                              if (h.startsWith("/data/")) foundDataPath = true;
+                          }
+                      }
+                  }
+
+                  sb.append('\n');
+                  if (foundHardcodedPkg || foundDataPath) {
+                      sb.append("PERINGATAN PoC: Hook native (.so) menyimpan string package/path hardcoded. ")
+                        .append("Jika Crash saat launch di proses :game, berarti .so mengecek packageName asli port.");
+                  } else {
+                      sb.append("STATUS PoC: Hook native tidak menunjukkan path package hardcoded eksplisit. Siap uji launch terisolasi.");
+                  }
+                  return sb.toString();
+              }
+
+              public static void deleteSlot(Context context, String slotId) {
+                  deleteRecursive(new File(getEnginesRoot(context), slotId));
+              }
+
+              private static String pickPreferredEntryActivity(List<String> activities) {
+                  for (String a : activities) {
+                      if (a.endsWith(".LauncherActivity")) return a;
+                  }
+                  for (String a : activities) {
+                      if (a.endsWith(".NarutoActivity")) return a;
+                  }
+                  return activities.isEmpty() ? "" : activities.get(0);
+              }
+
+              private static List<String> findAsciiTokensInFile(File file, List<String> tokens) {
+                  List<String> found = new ArrayList<>();
+                  if (file.length() > 16L * 1024L * 1024L) return found;
+                  try (FileInputStream fis = new FileInputStream(file)) {
+                      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                      byte[] buf = new byte[65536];
+                      int n;
+                      while ((n = fis.read(buf)) != -1) baos.write(buf, 0, n);
+                      String raw = new String(baos.toByteArray(), StandardCharsets.ISO_8859_1);
+                      for (String token : tokens) {
+                          if (!token.isEmpty() && raw.contains(token)) found.add(token);
+                      }
+                  } catch (Throwable ignored) {
+                  }
+                  return found;
+              }
+
+              private static void copyStream(InputStream in, File dest, byte[] buf) throws Exception {
+                  try (FileOutputStream fos = new FileOutputStream(dest)) {
+                      int n;
+                      while ((n = in.read(buf)) != -1) {
+                          fos.write(buf, 0, n);
+                      }
+                  }
+              }
+
+              private static void deleteRecursive(File f) {
+                  if (f == null || !f.exists()) return;
+                  if (f.isDirectory()) {
+                      File[] children = f.listFiles();
+                      if (children != null) {
+                          for (File child : children) {
+                              child.setWritable(true, false);
+                              deleteRecursive(child);
+                          }
+                      }
+                  } else {
+                      f.setWritable(true, false);
+                  }
+                  f.delete();
+              }
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/java/com/naruto/multilauncher/engine/EngineRuntimeBridge.java" << 'NARUTO_FILE_EOF'
+          package com.naruto.multilauncher.engine;
+
+          import android.app.ActivityManager;
+          import android.content.Context;
+          import android.content.ContextWrapper;
+          import android.content.pm.ApplicationInfo;
+          import android.content.res.AssetManager;
+          import android.content.res.Resources;
+
+          import org.json.JSONObject;
+
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.PrintWriter;
+          import java.io.StringWriter;
+          import java.lang.reflect.Constructor;
+          import java.lang.reflect.Field;
+          import java.lang.reflect.Method;
+          import java.nio.charset.StandardCharsets;
+          import java.text.SimpleDateFormat;
+          import java.util.Date;
+          import java.util.List;
+          import java.util.Locale;
+
+          import dalvik.system.DexClassLoader;
+
+          public final class EngineRuntimeBridge {
+
+              private static volatile DexClassLoader pluginClassLoader;
+              private static volatile Resources pluginResources;
+              private static volatile String activeSlotId = "";
+              private static volatile String activeSourcePackage = "";
+              private static volatile String activePluginApk = "";
+              private static volatile String activeNativeLibDir = "";
+              private static volatile String activeEntryActivity = "";
+              private static volatile boolean initialized = false;
+
+              private EngineRuntimeBridge() {}
+
+              public static void setActiveEngineConfig(Context context, EngineSlot slot) throws Exception {
+                  File root = EnginePackManager.getEnginesRoot(context);
+                  File slotDir = EnginePackManager.getSlotDir(context, slot.slotId);
+                  File pluginApk = new File(slotDir, "plugin.apk");
+                  File libDir = new File(slotDir, "lib/arm64-v8a");
+
+                  JSONObject obj = new JSONObject();
+                  obj.put("slotId", slot.slotId);
+                  obj.put("entryActivity", slot.entryActivity);
+                  obj.put("sourcePackage", slot.sourcePackage);
+                  obj.put("pluginApkPath", pluginApk.getAbsolutePath());
+                  obj.put("nativeLibDir", libDir.getAbsolutePath());
+                  obj.put("dexOptDir", new File(slotDir, "oat").getAbsolutePath());
+
+                  File activeFile = new File(root, "active_engine.json");
+                  try (FileOutputStream fos = new FileOutputStream(activeFile)) {
+                      fos.write(obj.toString(2).getBytes(StandardCharsets.UTF_8));
+                  }
+              }
+
+              public static void killExistingGameProcess(Context context) {
+                  try {
+                      ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                      if (am == null) return;
+                      String gameProc = context.getPackageName() + ":game";
+                      List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
+                      if (procs == null) return;
+                      for (ActivityManager.RunningAppProcessInfo p : procs) {
+                          if (gameProc.equals(p.processName)) {
+                              android.os.Process.killProcess(p.pid);
+                          }
+                      }
+                  } catch (Throwable ignored) {
+                  }
+              }
+
+              public static synchronized void prepareGameProcess(Context baseContext) {
+                  if (initialized) return;
+                  initialized = true;
+
+                  File activeFile = new File(EnginePackManager.getEnginesRoot(baseContext), "active_engine.json");
+                  if (!activeFile.isFile()) {
+                      return;
+                  }
+
+                  try {
+                      JSONObject cfg = readJson(activeFile);
+                      activeSlotId = cfg.optString("slotId", "");
+                      activeSourcePackage = cfg.optString("sourcePackage", "");
+                      activeEntryActivity = cfg.optString("entryActivity", "");
+                      activePluginApk = cfg.optString("pluginApkPath", "");
+                      activeNativeLibDir = cfg.optString("nativeLibDir", "");
+                      String dexOptDir = cfg.optString("dexOptDir", "");
+
+                      installCrashLogger(baseContext, activeSlotId);
+                      appendLog(baseContext, activeSlotId,
+                              "=== Boot proses :game untuk slot [" + activeSlotId + "] ===\n"
+                              + "APK: " + activePluginApk + "\n"
+                              + "LibDir: " + activeNativeLibDir + "\n"
+                              + "Entry: " + activeEntryActivity);
+
+                      if (activePluginApk.isEmpty() || !new File(activePluginApk).isFile()) {
+                          appendLog(baseContext, activeSlotId, "ERROR: plugin.apk tidak ditemukan!");
+                          return;
+                      }
+
+                      File optDir = new File(dexOptDir);
+                      if (!optDir.exists()) optDir.mkdirs();
+
+                      pluginClassLoader = new DexClassLoader(
+                              activePluginApk,
+                              optDir.getAbsolutePath(),
+                              activeNativeLibDir,
+                              baseContext.getClassLoader()
+                      );
+                      appendLog(baseContext, activeSlotId, "DexClassLoader siap (isolated lib search path).");
+
+                      pluginResources = buildPluginResources(baseContext, activePluginApk);
+                      patchLoadedApk(baseContext, pluginClassLoader, pluginResources, activeNativeLibDir);
+                      appendLog(baseContext, activeSlotId, "Resources & LoadedApk patch selesai.");
+                  } catch (Throwable t) {
+                      appendLog(baseContext, activeSlotId, "EXCEPTION di prepareGameProcess:\n" + stackTrace(t));
+                  }
+              }
+
+              public static DexClassLoader getPluginClassLoader() {
+                  return pluginClassLoader;
+              }
+
+              public static Resources getPluginResources() {
+                  return pluginResources;
+              }
+
+              public static String getActiveSlotId() {
+                  return activeSlotId;
+              }
+
+              public static String getActiveEntryActivity() {
+                  return activeEntryActivity;
+              }
+
+              public static String getActiveNativeLibDir() {
+                  return activeNativeLibDir;
+              }
+
+              public static void appendLog(Context context, String slotId, String line) {
+                  if (slotId == null || slotId.isEmpty()) return;
+                  try {
+                      File logFile = new File(EnginePackManager.getSlotDir(context, slotId), "last_launch.log");
+                      String ts = new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date());
+                      try (FileOutputStream fos = new FileOutputStream(logFile, true)) {
+                          fos.write(("[" + ts + "] " + line + "\n").getBytes(StandardCharsets.UTF_8));
+                      }
+                  } catch (Throwable ignored) {
+                  }
+              }
+
+              public static void clearLog(Context context, String slotId) {
+                  if (slotId == null || slotId.isEmpty()) return;
+                  File logFile = new File(EnginePackManager.getSlotDir(context, slotId), "last_launch.log");
+                  if (logFile.exists()) logFile.delete();
+              }
+
+              public static String readLastLog(Context context, String slotId) {
+                  File logFile = new File(EnginePackManager.getSlotDir(context, slotId), "last_launch.log");
+                  if (!logFile.isFile()) return "Belum ada log launch untuk slot " + slotId + ".";
+                  try (FileInputStream fis = new FileInputStream(logFile)) {
+                      byte[] buf = new byte[(int) Math.min(logFile.length(), 131072)];
+                      int n = fis.read(buf);
+                      return n > 0 ? new String(buf, 0, n, StandardCharsets.UTF_8) : "(log kosong)";
+                  } catch (Throwable t) {
+                      return "Gagal membaca log: " + t.getMessage();
+                  }
+              }
+
+              private static void installCrashLogger(Context context, String slotId) {
+                  final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+                  Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                      appendLog(context, slotId, "FATAL CRASH di thread [" + thread.getName() + "]:\n" + stackTrace(throwable));
+                      if (prev != null) {
+                          prev.uncaughtException(thread, throwable);
+                      }
+                  });
+              }
+
+              private static Resources buildPluginResources(Context baseContext, String pluginApkPath) throws Exception {
+                  Constructor<AssetManager> ctor = AssetManager.class.getDeclaredConstructor();
+                  ctor.setAccessible(true);
+                  AssetManager assets = ctor.newInstance();
+                  Method addAssetPath = AssetManager.class.getDeclaredMethod("addAssetPath", String.class);
+                  addAssetPath.setAccessible(true);
+                  int cookie = (Integer) addAssetPath.invoke(assets, pluginApkPath);
+                  appendLog(baseContext, activeSlotId, "AssetManager.addAssetPath cookie=" + cookie);
+                  Resources hostRes = baseContext.getResources();
+                  return new Resources(assets, hostRes.getDisplayMetrics(), hostRes.getConfiguration());
+              }
+
+              private static void patchLoadedApk(
+                      Context baseContext,
+                      ClassLoader newCl,
+                      Resources newRes,
+                      String nativeLibDir
+              ) {
+                  try {
+                      Context impl = baseContext;
+                      while (impl instanceof ContextWrapper) {
+                          impl = ((ContextWrapper) impl).getBaseContext();
+                      }
+
+                      setFieldIfExists(impl, "mClassLoader", newCl);
+                      setFieldIfExists(impl, "mResources", newRes);
+
+                      Object loadedApk = getFieldIfExists(impl, "mPackageInfo");
+                      if (loadedApk != null) {
+                          setFieldIfExists(loadedApk, "mClassLoader", newCl);
+                          setFieldIfExists(loadedApk, "mResources", newRes);
+                          setFieldIfExists(loadedApk, "mLibDir", nativeLibDir);
+
+                          Object appInfoObj = getFieldIfExists(loadedApk, "mApplicationInfo");
+                          if (appInfoObj instanceof ApplicationInfo) {
+                              ApplicationInfo ai = (ApplicationInfo) appInfoObj;
+                              ai.nativeLibraryDir = nativeLibDir;
+                              if (newRes != null) {
+                                  int pluginTheme = resolvePluginTheme(newRes, activeSourcePackage);
+                                  if (pluginTheme != 0) {
+                                      ai.theme = pluginTheme;
+                                  }
+                              }
+                          }
+                      }
+
+                      ApplicationInfo ctxAppInfo = baseContext.getApplicationInfo();
+                      if (ctxAppInfo != null) {
+                          ctxAppInfo.nativeLibraryDir = nativeLibDir;
+                      }
+                  } catch (Throwable t) {
+                      appendLog(baseContext, activeSlotId, "Warning patchLoadedApk: " + t.getMessage());
+                  }
+              }
+
+              private static int resolvePluginTheme(Resources res, String pkg) {
+                  if (res == null || pkg == null || pkg.isEmpty()) {
+                      return android.R.style.Theme_DeviceDefault_NoActionBar;
+                  }
+                  String[] candidates = new String[]{
+                          "Theme.AppCompat.NoActionBar",
+                          "Theme.MaterialComponents.NoActionBar",
+                          "Theme.AppCompat.DayNight.NoActionBar",
+                          "AppTheme",
+                          "Theme.AppCompat"
+                  };
+                  for (String name : candidates) {
+                      int id = res.getIdentifier(name, "style", pkg);
+                      if (id != 0) return id;
+                  }
+                  return android.R.style.Theme_DeviceDefault_NoActionBar;
+              }
+
+              private static Object getFieldIfExists(Object target, String name) {
+                  Class<?> c = target.getClass();
+                  while (c != null) {
+                      try {
+                          Field f = c.getDeclaredField(name);
+                          f.setAccessible(true);
+                          return f.get(target);
+                      } catch (NoSuchFieldException ignored) {
+                          c = c.getSuperclass();
+                      } catch (Throwable t) {
+                          return null;
+                      }
+                  }
+                  return null;
+              }
+
+              private static void setFieldIfExists(Object target, String name, Object value) {
+                  if (value == null) return;
+                  Class<?> c = target.getClass();
+                  while (c != null) {
+                      try {
+                          Field f = c.getDeclaredField(name);
+                          f.setAccessible(true);
+                          f.set(target, value);
+                          return;
+                      } catch (NoSuchFieldException ignored) {
+                          c = c.getSuperclass();
+                      } catch (Throwable ignored) {
+                          return;
+                      }
+                  }
+              }
+
+              private static JSONObject readJson(File f) throws Exception {
+                  try (FileInputStream fis = new FileInputStream(f)) {
+                      byte[] buf = new byte[(int) f.length()];
+                      int n = fis.read(buf);
+                      return new JSONObject(new String(buf, 0, Math.max(n, 0), StandardCharsets.UTF_8));
+                  }
+              }
+
+              private static String stackTrace(Throwable t) {
+                  StringWriter sw = new StringWriter();
+                  t.printStackTrace(new PrintWriter(sw));
+                  return sw.toString();
+              }
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/java/com/naruto/multilauncher/engine/EngineComponentFactory.java" << 'NARUTO_FILE_EOF'
+          package com.naruto.multilauncher.engine;
+
+          import android.app.Activity;
+          import android.app.AppComponentFactory;
+          import android.content.Intent;
+
+          import dalvik.system.DexClassLoader;
+
+          public class EngineComponentFactory extends AppComponentFactory {
+
+              @Override
+              public Activity instantiateActivity(ClassLoader cl, String className, Intent intent)
+                      throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+
+                  if (className != null && !className.startsWith("com.naruto.multilauncher.")) {
+                      DexClassLoader pluginCl = EngineRuntimeBridge.getPluginClassLoader();
+                      if (pluginCl != null) {
+                          return super.instantiateActivity(pluginCl, className, intent);
+                      }
+                  }
+                  return super.instantiateActivity(cl, className, intent);
+              }
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/java/com/naruto/multilauncher/engine/EngineProxyActivity.java" << 'NARUTO_FILE_EOF'
+          package com.naruto.multilauncher.engine;
+
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+
+          import androidx.appcompat.app.AppCompatActivity;
+
+          import java.io.File;
+
+          public class EngineProxyActivity extends AppCompatActivity {
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setBackgroundColor(0xFF0B0C10);
+                  root.setPadding(40, 40, 40, 40);
+
+                  TextView title = new TextView(this);
+                  title.setText("Isolated :game Process Probe");
+                  title.setTextColor(0xFFF97316);
+                  title.setTextSize(20f);
+                  root.addView(title);
+
+                  TextView info = new TextView(this);
+                  info.setTextColor(Color.LTGRAY);
+                  info.setTextSize(13f);
+                  info.setPadding(0, 16, 0, 20);
+
+                  StringBuilder report = new StringBuilder();
+                  String slot = EngineRuntimeBridge.getActiveSlotId();
+                  String entry = EngineRuntimeBridge.getActiveEntryActivity();
+                  String libDir = EngineRuntimeBridge.getActiveNativeLibDir();
+                  boolean clReady = EngineRuntimeBridge.getPluginClassLoader() != null;
+                  boolean resReady = EngineRuntimeBridge.getPluginResources() != null;
+
+                  report.append("Slot Aktif: ").append(slot).append('\n');
+                  report.append("DexClassLoader: ").append(clReady ? "SIAP" : "BELUM SIAP").append('\n');
+                  report.append("Plugin Resources: ").append(resReady ? "TERISOLASI OK" : "FALLBACK").append('\n');
+                  report.append("Native Lib Dir: ").append(libDir).append('\n');
+                  report.append("Entry Activity: ").append(entry).append("\n\n");
+
+                  if (!libDir.isEmpty()) {
+                      File[] libs = new File(libDir).listFiles();
+                      report.append("File .so tersedia (").append(libs == null ? 0 : libs.length).append("):\n");
+                      if (libs != null) {
+                          for (File f : libs) {
+                              report.append(" - ").append(f.getName()).append(" (").append(f.length() / 1024).append(" KB)\n");
+                          }
+                      }
+                  }
+
+                  // Probe loading target Entry Activity class without launching it yet
+                  if (clReady && !entry.isEmpty()) {
+                      try {
+                          Class<?> cls = EngineRuntimeBridge.getPluginClassLoader().loadClass(entry);
+                          report.append("\nClass Load Check: SUKSES -> ").append(cls.getName());
+                      } catch (Throwable t) {
+                          report.append("\nClass Load Check: GAGAL -> ").append(t.toString());
+                      }
+                  }
+                  info.setText(report.toString());
+
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.addView(info);
+                  LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+                  root.addView(scroll, sp);
+
+                  LinearLayout row = new LinearLayout(this);
+                  row.setOrientation(LinearLayout.HORIZONTAL);
+                  row.setGravity(Gravity.END);
+
+                  Button closeBtn = new Button(this);
+                  closeBtn.setText("Tutup Probe");
+                  closeBtn.setOnClickListener(v -> finish());
+                  row.addView(closeBtn);
+
+                  if (!entry.isEmpty()) {
+                      Button goBtn = new Button(this);
+                      goBtn.setText("Start Entry Activity");
+                      goBtn.setOnClickListener(v -> {
+                          try {
+                              Intent target = new Intent();
+                              target.setClassName(getPackageName(), entry);
+                              startActivity(target);
+                          } catch (Throwable t) {
+                              EngineRuntimeBridge.appendLog(this, slot, "Start Entry Gagal: " + t);
+                              info.append("\n\nLaunch Error: " + t.getMessage());
+                          }
+                      });
+                      row.addView(goBtn);
+                  }
+
+                  root.addView(row);
+                  setContentView(root);
+              }
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "app/src/main/java/com/naruto/multilauncher/MainActivity.java" << 'NARUTO_FILE_EOF'
+          package com.naruto.multilauncher;
+
+          import android.app.AlertDialog;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.provider.Settings;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import androidx.activity.result.ActivityResultLauncher;
+          import androidx.activity.result.contract.ActivityResultContracts;
+          import androidx.appcompat.app.AppCompatActivity;
+
+          import com.naruto.multilauncher.engine.EnginePackManager;
+          import com.naruto.multilauncher.engine.EngineProxyActivity;
+          import com.naruto.multilauncher.engine.EngineRuntimeBridge;
+          import com.naruto.multilauncher.engine.EngineSlot;
+
+          import java.io.File;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+
+          public class MainActivity extends AppCompatActivity {
+
+              private final ExecutorService bgExecutor = Executors.newSingleThreadExecutor();
+              private final Handler uiHandler = new Handler(Looper.getMainLooper());
+
+              private List<EngineSlot> slots;
+              private int selectedIndex = 2; // Default highlight: storm4
+              private boolean busyImporting = false;
+
+              private LinearLayout slotListContainer;
+              private LinearLayout detailContainer;
+              private TextView statusBanner;
+
+              private final ActivityResultLauncher<String[]> apkPickerLauncher =
+                      registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                          if (uri != null) {
+                              importApkToSelectedSlot(uri);
+                          }
+                      });
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  slots = EngineSlot.createDefaultCatalog();
+                  reloadAllSlotsFromDisk();
+                  buildUi();
+                  refreshUi();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  super.onDestroy();
+                  bgExecutor.shutdownNow();
+              }
+
+              private void reloadAllSlotsFromDisk() {
+                  File root = EnginePackManager.getEnginesRoot(this);
+                  for (EngineSlot s : slots) {
+                      s.loadFromDisk(root);
+                  }
+              }
+
+              private EngineSlot getSelectedSlot() {
+                  return slots.get(selectedIndex);
+              }
+
+              private void buildUi() {
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setBackgroundColor(0xFF0B0C10);
+                  root.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+                  // Top Bar
+                  LinearLayout topBar = new LinearLayout(this);
+                  topBar.setOrientation(LinearLayout.VERTICAL);
+                  topBar.setPadding(0, 0, 0, dp(12));
+
+                  TextView brand = new TextView(this);
+                  brand.setText("NARUTO MULTI-ENGINE LAUNCHER v2.0 (PoC)");
+                  brand.setTextColor(0xFFF97316);
+                  brand.setTextSize(12f);
+                  brand.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                  topBar.addView(brand);
+
+                  TextView heading = new TextView(this);
+                  heading.setText("Folder Pemisah Engine · Tanpa Winlator");
+                  heading.setTextColor(Color.WHITE);
+                  heading.setTextSize(20f);
+                  heading.setTypeface(Typeface.DEFAULT_BOLD);
+                  topBar.addView(heading);
+
+                  statusBanner = new TextView(this);
+                  statusBanner.setTextColor(0xFF94A3B8);
+                  statusBanner.setTextSize(12f);
+                  statusBanner.setPadding(0, dp(4), 0, 0);
+                  topBar.addView(statusBanner);
+
+                  root.addView(topBar);
+
+                  // Horizontal Slot Selector Strip
+                  slotListContainer = new LinearLayout(this);
+                  slotListContainer.setOrientation(LinearLayout.HORIZONTAL);
+                  LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  stripParams.bottomMargin = dp(12);
+                  root.addView(slotListContainer, stripParams);
+
+                  // Detail Scroll Body
+                  ScrollView scroll = new ScrollView(this);
+                  detailContainer = new LinearLayout(this);
+                  detailContainer.setOrientation(LinearLayout.VERTICAL);
+                  scroll.addView(detailContainer);
+                  root.addView(scroll, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+                  setContentView(root);
+              }
+
+              private void refreshUi() {
+                  File enginesRoot = EnginePackManager.getEnginesRoot(this);
+                  statusBanner.setText("Root Terisolasi: " + enginesRoot.getAbsolutePath());
+
+                  slotListContainer.removeAllViews();
+                  for (int i = 0; i < slots.size(); i++) {
+                      final int idx = i;
+                      EngineSlot slot = slots.get(i);
+                      boolean active = (i == selectedIndex);
+                      boolean installed = slot.isInstalled(enginesRoot);
+
+                      LinearLayout chip = new LinearLayout(this);
+                      chip.setOrientation(LinearLayout.VERTICAL);
+                      chip.setPadding(dp(12), dp(10), dp(12), dp(10));
+                      chip.setBackground(makeCardBg(active ? 0xFF1A1D27 : 0xFF12141B, active ? slot.accentColor : 0x22FFFFFF));
+
+                      TextView kanjiTv = new TextView(this);
+                      kanjiTv.setText(slot.kanji + "  " + slot.displayName);
+                      kanjiTv.setTextColor(active ? Color.WHITE : 0xFFCBD5E1);
+                      kanjiTv.setTextSize(13f);
+                      kanjiTv.setTypeface(Typeface.DEFAULT_BOLD);
+                      chip.addView(kanjiTv);
+
+                      TextView stateTv = new TextView(this);
+                      stateTv.setText(installed
+                              ? ("SIAP · " + slot.nativeLibs.size() + " .so")
+                              : "KOSONG · Import APK");
+                      stateTv.setTextColor(installed ? 0xFF34D399 : 0xFF64748B);
+                      stateTv.setTextSize(11f);
+                      chip.addView(stateTv);
+
+                      chip.setOnClickListener(v -> {
+                          selectedIndex = idx;
+                          refreshUi();
+                      });
+
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                      if (i < slots.size() - 1) lp.rightMargin = dp(8);
+                      slotListContainer.addView(chip, lp);
+                  }
+
+                  detailContainer.removeAllViews();
+                  EngineSlot slot = getSelectedSlot();
+                  boolean installed = slot.isInstalled(enginesRoot);
+                  File slotDir = EnginePackManager.getSlotDir(this, slot.slotId);
+
+                  // Card 1: Folder & Engine Status
+                  LinearLayout infoCard = makeSectionCard(slot.accentColor);
+                  addCardTitle(infoCard, slot.displayName + " (" + slot.slotId + "/)");
+                  addBodyLine(infoCard, "Folder Engine: " + slotDir.getAbsolutePath());
+                  addBodyLine(infoCard, "Status: " + (installed ? "Terpasang & Terisolasi" : "Belum ada APK engine diimpor"));
+
+                  if (installed) {
+                      addBodyLine(infoCard, "Package Asli: " + emptyDash(slot.sourcePackage) + " (" + emptyDash(slot.versionName) + ")");
+                      addBodyLine(infoCard, "Entry Activity: " + emptyDash(slot.entryActivity));
+                      addBodyLine(infoCard, String.format(Locale.US, "Ukuran Ekstraksi: %.1f MB · Native .so: %d file",
+                              slot.totalBytes / (1024.0 * 1024.0), slot.nativeLibs.size()));
+                      addBodyLine(infoCard, "Asset Bawaan: "
+                              + (slot.bundledDrivers.isEmpty() ? "-" : slot.bundledDrivers.size() + " driver zip")
+                              + (slot.hasSave100 ? " · Save100" : "")
+                              + (slot.hasBlankVideoStub ? " · video_vazio.usm" : "")
+                              + (slot.hasGameManifest ? " · arquivos_jogo.txt" : ""));
+                  }
+                  detailContainer.addView(infoCard);
+
+                  // Card 2: Action Controls
+                  LinearLayout actionsCard = makeSectionCard(0x22FFFFFF);
+                  addCardTitle(actionsCard, "Kontrol Engine Terisolasi");
+
+                  LinearLayout row1 = new LinearLayout(this);
+                  row1.setOrientation(LinearLayout.HORIZONTAL);
+
+                  Button importBtn = makeActionButton("Import Port APK", 0xFFF97316, 0xFF090A0E);
+                  importBtn.setEnabled(!busyImporting);
+                  importBtn.setOnClickListener(v -> apkPickerLauncher.launch(new String[]{
+                          "application/vnd.android.package-archive",
+                          "application/octet-stream",
+                          "*/*"
+                  }));
+                  addBtnToRow(row1, importBtn, true);
+
+                  Button probeBtn = makeActionButton("Uji Probe :game", 0xFF1E293B, Color.WHITE);
+                  probeBtn.setEnabled(installed && !busyImporting);
+                  probeBtn.setOnClickListener(v -> launchSlot(slot, true));
+                  addBtnToRow(row1, probeBtn, false);
+                  actionsCard.addView(row1);
+
+                  LinearLayout row2 = new LinearLayout(this);
+                  row2.setOrientation(LinearLayout.HORIZONTAL);
+
+                  Button launchBtn = makeActionButton("LAUNCH GAME (:game)", 0xFF10B981, 0xFF090A0E);
+                  launchBtn.setEnabled(installed && !busyImporting && !slot.entryActivity.isEmpty());
+                  launchBtn.setOnClickListener(v -> launchSlot(slot, false));
+                  addBtnToRow(row2, launchBtn, true);
+
+                  Button pickEntryBtn = makeActionButton("Pilih Activity", 0xFF1E293B, Color.WHITE);
+                  pickEntryBtn.setEnabled(installed && !slot.discoveredActivities.isEmpty());
+                  pickEntryBtn.setOnClickListener(v -> showEntryActivityPicker(slot));
+                  addBtnToRow(row2, pickEntryBtn, false);
+                  LinearLayout.LayoutParams r2p = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  r2p.topMargin = dp(8);
+                  actionsCard.addView(row2, r2p);
+
+                  LinearLayout row3 = new LinearLayout(this);
+                  row3.setOrientation(LinearLayout.HORIZONTAL);
+
+                  Button logBtn = makeActionButton("Lihat Last Launch Log", 0xFF1E293B, Color.WHITE);
+                  logBtn.setOnClickListener(v -> showTextDialog("Log Launch (" + slot.slotId + ")",
+                          EngineRuntimeBridge.readLastLog(this, slot.slotId)));
+                  addBtnToRow(row3, logBtn, true);
+
+                  Button permBtn = makeActionButton("Izin Storage / Delete", 0xFF27272A, 0xFFFCA5A5);
+                  permBtn.setOnClickListener(v -> showStorageOrDeleteMenu(slot, installed));
+                  addBtnToRow(row3, permBtn, false);
+                  LinearLayout.LayoutParams r3p = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  r3p.topMargin = dp(8);
+                  actionsCard.addView(row3, r3p);
+
+                  detailContainer.addView(actionsCard);
+
+                  // Card 3: Compatibility Report
+                  if (installed && !slot.compatibilityNotes.isEmpty()) {
+                      LinearLayout scanCard = makeSectionCard(0x22FFFFFF);
+                      addCardTitle(scanCard, "Hasil Scan Kompatibilitas (.so & .dex)");
+                      TextView scanTv = new TextView(this);
+                      scanTv.setText(slot.compatibilityNotes);
+                      scanTv.setTextColor(0xFFCBD5E1);
+                      scanTv.setTextSize(12f);
+                      scanTv.setTypeface(Typeface.MONOSPACE);
+                      scanCard.addView(scanTv);
+                      detailContainer.addView(scanCard);
+                  }
+              }
+
+              private void importApkToSelectedSlot(Uri uri) {
+                  if (busyImporting) return;
+                  final EngineSlot target = getSelectedSlot();
+                  busyImporting = true;
+                  statusBanner.setText("Memulai ekstraksi ke engines/" + target.slotId + "/ ...");
+                  refreshUi();
+
+                  bgExecutor.execute(() -> {
+                      try {
+                          EnginePackManager.importApkIntoSlot(this, target, uri,
+                                  msg -> uiHandler.post(() -> statusBanner.setText(msg)));
+                          uiHandler.post(() -> {
+                              busyImporting = false;
+                              reloadAllSlotsFromDisk();
+                              refreshUi();
+                              Toast.makeText(this, "Selesai impor ke engines/" + target.slotId, Toast.LENGTH_SHORT).show();
+                          });
+                      } catch (Throwable t) {
+                          uiHandler.post(() -> {
+                              busyImporting = false;
+                              refreshUi();
+                              showTextDialog("Gagal Impor APK", String.valueOf(t.getMessage()));
+                          });
+                      }
+                  });
+              }
+
+              private void launchSlot(EngineSlot slot, boolean probeOnly) {
+                  try {
+                      EngineRuntimeBridge.clearLog(this, slot.slotId);
+                      EngineRuntimeBridge.setActiveEngineConfig(this, slot);
+                      EngineRuntimeBridge.killExistingGameProcess(this);
+
+                      Intent intent = new Intent();
+                      if (probeOnly) {
+                          intent.setClass(this, EngineProxyActivity.class);
+                      } else {
+                          intent.setClassName(getPackageName(), slot.entryActivity);
+                      }
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      startActivity(intent);
+                  } catch (Throwable t) {
+                      EngineRuntimeBridge.appendLog(this, slot.slotId, "Gagal startActivity: " + t);
+                      showTextDialog("Launch Error (" + slot.slotId + ")",
+                              "Error: " + t.getClass().getSimpleName() + ": " + t.getMessage()
+                              + "\n\nJika Activity port tidak ada di AndroidManifest, coba tombol 'Uji Probe :game' terlebih dahulu.");
+                  }
+              }
+
+              private void showEntryActivityPicker(EngineSlot slot) {
+                  String[] items = slot.discoveredActivities.toArray(new String[0]);
+                  new AlertDialog.Builder(this)
+                          .setTitle("Pilih Entry Activity (" + slot.slotId + ")")
+                          .setItems(items, (d, which) -> {
+                              slot.entryActivity = items[which];
+                              try {
+                                  slot.saveToDisk(EnginePackManager.getEnginesRoot(this));
+                              } catch (Exception ignored) {}
+                              refreshUi();
+                          })
+                          .show();
+              }
+
+              private void showStorageOrDeleteMenu(EngineSlot slot, boolean installed) {
+                  String[] opts = installed
+                          ? new String[]{"Beri Izin Akses Semua File (Android 11+)", "Hapus Folder engines/" + slot.slotId + "/"}
+                          : new String[]{"Beri Izin Akses Semua File (Android 11+)"};
+                  new AlertDialog.Builder(this)
+                          .setTitle("Kelola Storage & Slot")
+                          .setItems(opts, (d, which) -> {
+                              if (which == 0) {
+                                  requestAllFilesPermission();
+                              } else if (installed) {
+                                  EnginePackManager.deleteSlot(this, slot.slotId);
+                                  reloadAllSlotsFromDisk();
+                                  refreshUi();
+                              }
+                          })
+                          .show();
+              }
+
+              private void requestAllFilesPermission() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+                      try {
+                          Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+                          i.setData(Uri.parse("package:" + getPackageName()));
+                          startActivity(i);
+                      } catch (Throwable t) {
+                          Toast.makeText(this, "Buka Settings -> Apps -> Permissions -> Files", Toast.LENGTH_LONG).show();
+                      }
+                  } else {
+                      Toast.makeText(this, "Izin storage sudah aktif.", Toast.LENGTH_SHORT).show();
+                  }
+              }
+
+              private void showTextDialog(String title, String body) {
+                  TextView tv = new TextView(this);
+                  tv.setText(body);
+                  tv.setTextColor(Color.LTGRAY);
+                  tv.setTextSize(12f);
+                  tv.setTypeface(Typeface.MONOSPACE);
+                  tv.setPadding(dp(20), dp(16), dp(20), dp(16));
+                  ScrollView sv = new ScrollView(this);
+                  sv.addView(tv);
+
+                  new AlertDialog.Builder(this)
+                          .setTitle(title)
+                          .setView(sv)
+                          .setPositiveButton("Tutup", null)
+                          .show();
+              }
+
+              private LinearLayout makeSectionCard(int strokeColor) {
+                  LinearLayout card = new LinearLayout(this);
+                  card.setOrientation(LinearLayout.VERTICAL);
+                  card.setPadding(dp(16), dp(14), dp(16), dp(14));
+                  card.setBackground(makeCardBg(0xFF12141B, strokeColor));
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  lp.bottomMargin = dp(12);
+                  card.setLayoutParams(lp);
+                  return card;
+              }
+
+              private GradientDrawable makeCardBg(int fillColor, int strokeColor) {
+                  GradientDrawable gd = new GradientDrawable();
+                  gd.setColor(fillColor);
+                  gd.setCornerRadius(dp(10));
+                  gd.setStroke(dp(1), strokeColor);
+                  return gd;
+              }
+
+              private void addCardTitle(LinearLayout parent, String text) {
+                  TextView tv = new TextView(this);
+                  tv.setText(text);
+                  tv.setTextColor(Color.WHITE);
+                  tv.setTextSize(15f);
+                  tv.setTypeface(Typeface.DEFAULT_BOLD);
+                  tv.setPadding(0, 0, 0, dp(8));
+                  parent.addView(tv);
+              }
+
+              private void addBodyLine(LinearLayout parent, String text) {
+                  TextView tv = new TextView(this);
+                  tv.setText(text);
+                  tv.setTextColor(0xFFCBD5E1);
+                  tv.setTextSize(12f);
+                  tv.setPadding(0, dp(2), 0, dp(2));
+                  parent.addView(tv);
+              }
+
+              private Button makeActionButton(String label, int bgColor, int textColor) {
+                  Button btn = new Button(this);
+                  btn.setText(label);
+                  btn.setTextColor(textColor);
+                  btn.setTextSize(12f);
+                  btn.setAllCaps(false);
+                  btn.setBackground(makeCardBg(bgColor, 0x22FFFFFF));
+                  return btn;
+              }
+
+              private void addBtnToRow(LinearLayout row, Button btn, boolean addRightMargin) {
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+                  if (addRightMargin) lp.rightMargin = dp(8);
+                  row.addView(btn, lp);
+              }
+
+              private String emptyDash(String s) {
+                  return (s == null || s.isEmpty()) ? "-" : s;
+              }
+
+              private int dp(int v) {
+                  return Math.round(v * getResources().getDisplayMetrics().density);
+              }
+          }
+          NARUTO_FILE_EOF
+          write_if_missing "README.md" << 'NARUTO_FILE_EOF'
+          # Naruto Multi-Engine Launcher v2.0 (PoC — Tanpa Winlator)
+
+          Arsitektur 1 Launcher Induk dengan folder engine terisolasi per game:
+
+          ```text
+          /data/user/0/com.naruto.multilauncher/files/engines/
+            ├── active_engine.json
+            ├── storm2/
+            │     ├── engine.json
+            │     ├── plugin.apk
+            │     ├── lib/arm64-v8a/*.so
+            │     ├── assets/
+            │     └── oat/
+            ├── storm3/
+            │     └── ...
+            ├── storm4/
+            │     └── ...
+            └── connections/
+                  └── ...
+          ```
+
+          ## Cara Build APK di GitHub Actions
+          1. Buat repository GitHub baru (branch `main`).
+          2. Ekstrak ZIP project ini di ZArchiver dan upload seluruh isi folder ke root repo GitHub baru (pastikan `.github/workflows/build-apk.yml` ikut ter-upload).
+          3. Masuk ke tab **Actions** -> pilih **Build Naruto Multi-Engine APK** (atau otomatis jalan saat push ke `main`).
+          4. Download artifact **Naruto-MultiEngine-Launcher-v2.0-APK**.
+
+          ## Cara Uji PoC di HP Android
+          1. Install `Naruto-MultiEngine-Launcher-v2.0-APK`.
+          2. Pilih slot **Naruto Storm 4 (`storm4/`)** -> tap **Import Port APK** -> pilih APK Shadow Storm 4.
+          3. Cek hasil **Scan Kompatibilitas (.so & .dex)** dan daftar Activity yang terdeteksi.
+          4. Tap **Uji Probe :game** terlebih dahulu untuk verifikasi `DexClassLoader`, `Resources`, dan library `.so` di proses terpisah `:game`.
+          5. Tap **LAUNCH GAME (:game)** -> jika crash, buka kembali launcher dan tekan **Lihat Last Launch Log**.
+          NARUTO_FILE_EOF
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Android SDK 35 & Build Tools
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> $GITHUB_ENV
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER=$(which sdkmanager); fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Cache persistent debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: naruto-multi-engine-debug-keystore-v1
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --console=plain
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Naruto-MultiEngine-Launcher-v2.0-APK
+          path: app/build/outputs/apk/debug/*.apk
